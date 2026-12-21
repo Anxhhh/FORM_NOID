@@ -9,7 +9,6 @@ import {
   Mail,
 } from 'lucide-react';
 import noidWordmark from './assets/noid-wordmark.png';
-import noidLogo from './assets/noid-logo.webp';
 import OrbitBackground from './components/OrbitBackground';
 import TurnstileSlot from './components/TurnstileSlot';
 import OtpVerifyStep, { VerifiedState } from './components/OtpVerifyStep';
@@ -236,7 +235,6 @@ export default function App() {
         {/* Desktop Spatial Orbit Showcase */}
         <section className="orbit-showcase" aria-label="NOID Orbit identity showcase">
           <div className="showcase-top">
-            <img src={noidLogo} alt="NOID Orbit" className="showcase-orbit-pill" />
             <span className="status-pill">
               <span className={`status-dot ${phase === 'success' ? 'is-emerald' : ''}`} />
               <span>{phase === 'success' ? 'NODE VERIFIED' : 'ECLIPSE NODE · ONLINE'}</span>
@@ -244,12 +242,9 @@ export default function App() {
           </div>
 
           <div className="showcase-bottom">
-            <div className="showcase-emblem-row">
-              <img src={noidLogo} alt="NOID Orbit" className="showcase-orbit-mark" />
-              <div className="showcase-orbit-meta">
-                <span className="meta-mono">GATEWAY // 01</span>
-                <span className="meta-title">IDENTITY BEYOND REALITY</span>
-              </div>
+            <div className="showcase-orbit-meta">
+              <span className="meta-mono">GATEWAY // 01</span>
+              <span className="meta-title">IDENTITY BEYOND REALITY</span>
             </div>
 
             <p className="showcase-lead">

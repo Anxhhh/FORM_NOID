@@ -174,15 +174,8 @@ svg {
 .showcase-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 16px;
-}
-
-.showcase-orbit-pill {
-  height: 20px;
-  width: auto;
-  opacity: 0.92;
-  filter: drop-shadow(0 0 12px rgba(243, 35, 48, 0.35));
 }
 
 .status-pill {
@@ -397,10 +390,10 @@ svg {
 }
 
 .brand-wordmark {
-  height: 22px;
+  height: 20px;
   width: auto;
   display: block;
-  filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.12));
+  filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.14));
 }
 
 .header-tag {
@@ -1108,7 +1101,7 @@ svg {
   }
 
   .brand-wordmark {
-    height: 19px;
+    height: 17px;
   }
 
   .header-tag {

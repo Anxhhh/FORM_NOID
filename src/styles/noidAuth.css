@@ -974,8 +974,8 @@ svg {
    ========================================================= */
 @media (max-width: 639px) {
   .auth-layout {
-    padding-top: max(116px, calc(env(safe-area-inset-top) + 96px));
-    padding-bottom: max(20px, env(safe-area-inset-bottom));
+    padding-top: max(22px, env(safe-area-inset-top));
+    padding-bottom: max(22px, env(safe-area-inset-bottom));
     padding-left: max(12px, env(safe-area-inset-left));
     padding-right: max(12px, env(safe-area-inset-right));
     align-items: center;

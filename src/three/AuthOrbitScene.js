@@ -300,11 +300,13 @@ export function createAuthOrbitScene(container, options = {}) {
     const vWidth = vHeight * camera.aspect;
 
     if (mobileNow) {
+      logoGroup.visible = false;
       layout.x = 0;
       layout.y = 2.74;
       layout.scale = Math.min(vWidth * 0.8, 3.72);
       layout.z = 8.6;
     } else {
+      logoGroup.visible = true;
       layout.x = -Math.min(vWidth * 0.22, 2.38);
       layout.y = 0.08;
       layout.scale = Math.min(vWidth * 0.44, 5.85);
@@ -402,110 +404,112 @@ export function createAuthOrbitScene(container, options = {}) {
     );
     camera.position.z = THREE.MathUtils.lerp(camera.position.z, layout.z, 0.06);
 
-    // Raycast cursor onto spaceship plane for 1:1 mouse-steered epicenter
-    pointerNdc.set(pointer.x, pointer.y);
-    raycaster.setFromCamera(pointerNdc, camera);
-    tempNormal.set(0, 0, 1).applyQuaternion(logoGroup.quaternion);
-    logoPlane.setFromNormalAndCoplanarPoint(tempNormal, logoGroup.position);
-    if (pointer.active && raycaster.ray.intersectPlane(logoPlane, hitPoint)) {
-      logoGroup.worldToLocal(hitPoint);
-      const clampedX = THREE.MathUtils.clamp(hitPoint.x / logoScale, -0.58, 0.58);
-      const clampedY = THREE.MathUtils.clamp(hitPoint.y / logoScale, -0.26, 0.26);
-      smoothLocalCursor.lerp(new THREE.Vector2(clampedX, clampedY), 0.28);
-    } else if (!pointer.active) {
-      smoothLocalCursor.lerp(new THREE.Vector2(0, 0), 0.05);
-    }
-
-    const cursorLocalX = smoothLocalCursor.x;
-    const cursorLocalY = smoothLocalCursor.y;
-    const clickAge = elapsed - clickWave.startTime;
-    const trailDecay = Math.exp(-delta * 2.1);
-
-    // Update all 185 mini-dots (waitlist dual concentric rings + hotspot + click wave + form ignition)
-    for (let i = 0; i < DOT_COUNT; i++) {
-      const d = dotMeta[i];
-      const enterDelay = d.dist * 0.45;
-      const enterT = reducedMotion ? 1 : THREE.MathUtils.clamp((elapsed - enterDelay) / 0.55, 0, 1);
-      const easeOut = 1 - Math.pow(1 - enterT, 3);
-
-      const dx = d.nx - cursorLocalX;
-      const dy = d.ny - cursorLocalY;
-      const cursorDist = Math.hypot(dx, dy);
-
-      const ringRadius = (elapsed * 0.36 * sim.speed) % 0.68;
-      const ringBand = Math.exp(-Math.pow((cursorDist - ringRadius) / 0.088, 2));
-      const ringRadius2 = (elapsed * 0.36 * sim.speed + 0.34) % 0.68;
-      const ringBand2 = Math.exp(-Math.pow((cursorDist - ringRadius2) / 0.088, 2)) * 0.72;
-
-      const hotspot = pointer.active
-        ? Math.exp(-Math.pow(cursorDist / 0.14, 2)) * 1.0
-        : Math.exp(-Math.pow(cursorDist / 0.11, 2)) * 0.52;
-
-      let clickRing = 0;
-      if (clickAge >= 0 && clickAge < 1.3) {
-        const cDist = Math.hypot(d.nx - clickWave.x, d.ny - clickWave.y);
-        const cRadius = clickAge * 0.72;
-        clickRing = Math.exp(-Math.pow((cDist - cRadius) / 0.08, 2)) * (1 - clickAge / 1.3) * 1.25;
+    if (logoGroup.visible) {
+      // Raycast cursor onto spaceship plane for 1:1 mouse-steered epicenter
+      pointerNdc.set(pointer.x, pointer.y);
+      raycaster.setFromCamera(pointerNdc, camera);
+      tempNormal.set(0, 0, 1).applyQuaternion(logoGroup.quaternion);
+      logoPlane.setFromNormalAndCoplanarPoint(tempNormal, logoGroup.position);
+      if (pointer.active && raycaster.ray.intersectPlane(logoPlane, hitPoint)) {
+        logoGroup.worldToLocal(hitPoint);
+        const clampedX = THREE.MathUtils.clamp(hitPoint.x / logoScale, -0.58, 0.58);
+        const clampedY = THREE.MathUtils.clamp(hitPoint.y / logoScale, -0.26, 0.26);
+        smoothLocalCursor.lerp(new THREE.Vector2(clampedX, clampedY), 0.28);
+      } else if (!pointer.active) {
+        smoothLocalCursor.lerp(new THREE.Vector2(0, 0), 0.05);
       }
 
-      // Form validation ignition boost from tail (-0.5) to nose (+0.5)
-      const formLit = d.nx <= -0.5 + sim.progress * 1.05 ? 0.32 + sim.progress * 0.25 : 0.18;
-      const instantLit = THREE.MathUtils.clamp(
-        Math.max(ringBand, ringBand2, hotspot, formLit) + clickRing + sim.pulse * 0.48,
-        0,
-        1
-      );
-      dotTrail[i] = Math.max(dotTrail[i] * trailDecay, instantLit);
-      litArray[i] = dotTrail[i];
+      const cursorLocalX = smoothLocalCursor.x;
+      const cursorLocalY = smoothLocalCursor.y;
+      const clickAge = elapsed - clickWave.startTime;
+      const trailDecay = Math.exp(-delta * 2.1);
 
-      const x = d.nx * logoScale;
-      const y = d.ny * logoScale;
-      const zPop = (litArray[i] * 0.085 + sim.pulse * 0.09) * motionScale;
-      const z = (1 - easeOut) * -2.2 + zPop;
+      // Update all 185 mini-dots (waitlist dual concentric rings + hotspot + click wave + form ignition)
+      for (let i = 0; i < DOT_COUNT; i++) {
+        const d = dotMeta[i];
+        const enterDelay = d.dist * 0.45;
+        const enterT = reducedMotion ? 1 : THREE.MathUtils.clamp((elapsed - enterDelay) / 0.55, 0, 1);
+        const easeOut = 1 - Math.pow(1 - enterT, 3);
 
-      computedX[i] = x;
-      computedY[i] = y;
-      computedZ[i] = z;
+        const dx = d.nx - cursorLocalX;
+        const dy = d.ny - cursorLocalY;
+        const cursorDist = Math.hypot(dx, dy);
 
-      dummy.position.set(x, y, z);
-      dummy.rotation.set(0, 0, 0);
-      const scaleDot = quadSize * (0.94 + litArray[i] * 0.22);
-      dummy.scale.set(scaleDot, scaleDot, 1);
-      dummy.updateMatrix();
-      logoMesh.setMatrixAt(i, dummy.matrix);
+        const ringRadius = (elapsed * 0.36 * sim.speed) % 0.68;
+        const ringBand = Math.exp(-Math.pow((cursorDist - ringRadius) / 0.088, 2));
+        const ringRadius2 = (elapsed * 0.36 * sim.speed + 0.34) % 0.68;
+        const ringBand2 = Math.exp(-Math.pow((cursorDist - ringRadius2) / 0.088, 2)) * 0.72;
+
+        const hotspot = pointer.active
+          ? Math.exp(-Math.pow(cursorDist / 0.14, 2)) * 1.0
+          : Math.exp(-Math.pow(cursorDist / 0.11, 2)) * 0.52;
+
+        let clickRing = 0;
+        if (clickAge >= 0 && clickAge < 1.3) {
+          const cDist = Math.hypot(d.nx - clickWave.x, d.ny - clickWave.y);
+          const cRadius = clickAge * 0.72;
+          clickRing = Math.exp(-Math.pow((cDist - cRadius) / 0.08, 2)) * (1 - clickAge / 1.3) * 1.25;
+        }
+
+        // Form validation ignition boost from tail (-0.5) to nose (+0.5)
+        const formLit = d.nx <= -0.5 + sim.progress * 1.05 ? 0.32 + sim.progress * 0.25 : 0.18;
+        const instantLit = THREE.MathUtils.clamp(
+          Math.max(ringBand, ringBand2, hotspot, formLit) + clickRing + sim.pulse * 0.48,
+          0,
+          1
+        );
+        dotTrail[i] = Math.max(dotTrail[i] * trailDecay, instantLit);
+        litArray[i] = dotTrail[i];
+
+        const x = d.nx * logoScale;
+        const y = d.ny * logoScale;
+        const zPop = (litArray[i] * 0.085 + sim.pulse * 0.09) * motionScale;
+        const z = (1 - easeOut) * -2.2 + zPop;
+
+        computedX[i] = x;
+        computedY[i] = y;
+        computedZ[i] = z;
+
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(0, 0, 0);
+        const scaleDot = quadSize * (0.94 + litArray[i] * 0.22);
+        dummy.scale.set(scaleDot, scaleDot, 1);
+        dummy.updateMatrix();
+        logoMesh.setMatrixAt(i, dummy.matrix);
+      }
+
+      logoMesh.instanceMatrix.needsUpdate = true;
+      aLitAttr.needsUpdate = true;
+
+      // Update synaptic orbital light-threads connecting nearby illuminated mini-dots
+      const sb = sim.successBlend;
+      for (let s = 0; s < segCount; s++) {
+        const [a, b] = neighborPairs[s];
+        const litAvg = (litArray[a] + litArray[b]) * 0.5;
+        const strength = Math.max(0, (litAvg - 0.34) / 0.66);
+        const pIdx = s * 6;
+
+        filamentPositions[pIdx] = computedX[a];
+        filamentPositions[pIdx + 1] = computedY[a];
+        filamentPositions[pIdx + 2] = computedZ[a] - 0.015;
+        filamentPositions[pIdx + 3] = computedX[b];
+        filamentPositions[pIdx + 4] = computedY[b];
+        filamentPositions[pIdx + 5] = computedZ[b] - 0.015;
+
+        const rCol = THREE.MathUtils.lerp(1.0, 0.22, sb) * strength * 0.85;
+        const gCol = THREE.MathUtils.lerp(0.16, 1.0, sb) * strength * 0.85;
+        const bCol = THREE.MathUtils.lerp(0.18, 0.56, sb) * strength * 0.85;
+
+        filamentColors[pIdx] = rCol;
+        filamentColors[pIdx + 1] = gCol;
+        filamentColors[pIdx + 2] = bCol;
+        filamentColors[pIdx + 3] = rCol;
+        filamentColors[pIdx + 4] = gCol;
+        filamentColors[pIdx + 5] = bCol;
+      }
+      posAttr.needsUpdate = true;
+      colAttr.needsUpdate = true;
     }
-
-    logoMesh.instanceMatrix.needsUpdate = true;
-    aLitAttr.needsUpdate = true;
-
-    // Update synaptic orbital light-threads connecting nearby illuminated mini-dots
-    const sb = sim.successBlend;
-    for (let s = 0; s < segCount; s++) {
-      const [a, b] = neighborPairs[s];
-      const litAvg = (litArray[a] + litArray[b]) * 0.5;
-      const strength = Math.max(0, (litAvg - 0.34) / 0.66);
-      const pIdx = s * 6;
-
-      filamentPositions[pIdx] = computedX[a];
-      filamentPositions[pIdx + 1] = computedY[a];
-      filamentPositions[pIdx + 2] = computedZ[a] - 0.015;
-      filamentPositions[pIdx + 3] = computedX[b];
-      filamentPositions[pIdx + 4] = computedY[b];
-      filamentPositions[pIdx + 5] = computedZ[b] - 0.015;
-
-      const rCol = THREE.MathUtils.lerp(1.0, 0.22, sb) * strength * 0.85;
-      const gCol = THREE.MathUtils.lerp(0.16, 1.0, sb) * strength * 0.85;
-      const bCol = THREE.MathUtils.lerp(0.18, 0.56, sb) * strength * 0.85;
-
-      filamentColors[pIdx] = rCol;
-      filamentColors[pIdx + 1] = gCol;
-      filamentColors[pIdx + 2] = bCol;
-      filamentColors[pIdx + 3] = rCol;
-      filamentColors[pIdx + 4] = gCol;
-      filamentColors[pIdx + 5] = bCol;
-    }
-    posAttr.needsUpdate = true;
-    colAttr.needsUpdate = true;
 
     // Orbiting ambient mini-dot dust
     for (let i = 0; i < dustCount; i++) {

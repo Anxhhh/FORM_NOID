@@ -978,7 +978,13 @@ svg {
     padding-bottom: max(20px, env(safe-area-inset-bottom));
     padding-left: max(12px, env(safe-area-inset-left));
     padding-right: max(12px, env(safe-area-inset-right));
-    align-items: end;
+    align-items: center;
+  }
+
+  .auth-layout.is-compact {
+    padding-top: max(24px, env(safe-area-inset-top));
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
+    align-items: center;
   }
 
   .auth-card {

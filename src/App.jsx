@@ -227,11 +227,13 @@ export default function App() {
           ? 'ORBIT / ONLINE'
           : 'ORBIT / CREATE ACCOUNT';
 
+  const isCompactMobile = phase === 'signin' || phase === 'verify' || phase === 'success';
+
   return (
     <div className="auth-shell">
       <OrbitBackground sceneState={sceneState} />
 
-      <main className="auth-layout">
+      <main className={`auth-layout ${isCompactMobile ? 'is-compact' : ''}`}>
         {/* Desktop Spatial Stage (clean minimal backdrop for 3D NOID spaceship) */}
         <section className="orbit-showcase" aria-hidden="true">
           <div className="showcase-top">

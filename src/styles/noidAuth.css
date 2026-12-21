@@ -208,117 +208,6 @@ svg {
   box-shadow: 0 0 12px rgba(57, 255, 136, 0.85);
 }
 
-.showcase-bottom {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  max-width: 440px;
-  padding: 22px 24px;
-  border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  background: linear-gradient(145deg, rgba(12, 13, 18, 0.62), rgba(6, 7, 10, 0.42));
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-}
-
-.showcase-emblem-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.showcase-orbit-mark {
-  width: 44px;
-  height: auto;
-  filter: drop-shadow(0 0 16px rgba(243, 35, 48, 0.4));
-}
-
-.showcase-orbit-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.meta-mono {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.16em;
-  color: var(--muted);
-}
-
-.meta-title {
-  font-family: var(--font-display);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--noid-text);
-}
-
-.showcase-lead {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.6;
-  color: rgba(247, 247, 248, 0.78);
-}
-
-.orbital-sync-bar {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-top: 4px;
-}
-
-.sync-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.sync-count {
-  color: var(--noid-red-bright);
-}
-
-.sync-segments {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-}
-
-.sync-seg {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.sync-seg-track {
-  height: 3px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
-  transition: background 0.35s ease, box-shadow 0.35s ease;
-}
-
-.sync-seg.is-active .sync-seg-track {
-  background: var(--noid-red-bright);
-  box-shadow: 0 0 10px rgba(243, 35, 48, 0.7);
-}
-
-.sync-seg.is-active.is-emerald .sync-seg-track {
-  background: var(--noid-emerald);
-  box-shadow: 0 0 10px rgba(57, 255, 136, 0.65);
-}
-
-.sync-seg-label {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.12em;
-  color: var(--muted-dim);
-  transition: color 0.3s ease;
-}
-
-.sync-seg.is-active .sync-seg-label {
-  color: var(--noid-text);
-}
-
 /* =========================================================
    GLASSMORPHIC AUTH CARD
    ========================================================= */
@@ -1085,7 +974,7 @@ svg {
    ========================================================= */
 @media (max-width: 639px) {
   .auth-layout {
-    padding-top: max(92px, calc(env(safe-area-inset-top) + 74px));
+    padding-top: max(116px, calc(env(safe-area-inset-top) + 96px));
     padding-bottom: max(20px, env(safe-area-inset-bottom));
     padding-left: max(12px, env(safe-area-inset-left));
     padding-right: max(12px, env(safe-area-inset-right));

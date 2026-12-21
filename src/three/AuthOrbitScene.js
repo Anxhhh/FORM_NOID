@@ -1,66 +1,66 @@
 import * as THREE from 'three';
-import { SPACESHIP_DOTS, SPACESHIP_DOT_RADIUS } from './spaceshipDots';
+import { NOID_LOGO_DOTS } from './spaceshipDots';
 
-function makeGlowTexture(innerRgba, midRgba) {
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  grad.addColorStop(0, innerRgba);
-  grad.addColorStop(0.28, midRgba);
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.needsUpdate = true;
-  return tex;
-}
+const DOT_COUNT = NOID_LOGO_DOTS.length;
+const ORBIT_DUST_COUNT = 120;
 
-function createDashedRing(radius, segments, color, opacity, arcFraction = 0.56) {
-  const points = [];
-  for (let i = 0; i < segments; i++) {
-    const a0 = (i / segments) * Math.PI * 2;
-    const a1 = ((i + arcFraction) / segments) * Math.PI * 2;
-    points.push(new THREE.Vector3(Math.cos(a0) * radius, Math.sin(a0) * radius, 0));
-    points.push(new THREE.Vector3(Math.cos(a1) * radius, Math.sin(a1) * radius, 0));
+const MINI_DOT_VERTEX_SHADER = /* glsl */ `
+  attribute float aLit;
+  varying vec2 vUv;
+  varying float vLit;
+
+  void main() {
+    vUv = uv;
+    vLit = aLit;
+    vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
   }
-  const geo = new THREE.BufferGeometry().setFromPoints(points);
-  const mat = new THREE.LineBasicMaterial({
-    color,
-    transparent: true,
-    opacity,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  return new THREE.LineSegments(geo, mat);
-}
+`;
 
-function createReticleArc(radius, startAngle, endAngle, steps, color, opacity) {
-  const pts = [];
-  for (let i = 0; i <= steps; i++) {
-    const a = startAngle + ((endAngle - startAngle) * i) / steps;
-    pts.push(new THREE.Vector3(Math.cos(a) * radius, Math.sin(a) * radius, 0));
+const MINI_DOT_FRAGMENT_SHADER = /* glsl */ `
+  uniform float uSuccess;
+  varying vec2 vUv;
+  varying float vLit;
+
+  void main() {
+    vec2 p = (vUv - 0.5) * 2.0;
+    float dist = length(p);
+    if (dist > 1.0) discard;
+
+    // Sleek crisp circular mini-dot core (~26% quad radius) with generous dark void around each dot
+    float core = 1.0 - smoothstep(0.22, 0.29, dist);
+
+    // Multi-layered luminous crimson-to-solar-coral aura (matches NOID waitlist spaceship)
+    float innerGlow = exp(-dist * 5.0) * (0.16 + vLit * 0.96);
+    float outerHalo = exp(-dist * 2.4) * (vLit * 0.58);
+    float hotCenter = exp(-dist * 11.0) * (vLit * 0.72);
+
+    vec3 dimCoreColor = mix(vec3(0.22, 0.16, 0.18), vec3(0.12, 0.22, 0.17), uSuccess);
+    vec3 rubyRedColor = mix(vec3(0.95, 0.08, 0.11), vec3(0.08, 0.85, 0.45), uSuccess);
+    vec3 neonRedColor = mix(vec3(1.0, 0.16, 0.14), vec3(0.22, 1.0, 0.55), uSuccess);
+    vec3 warmCoreColor = mix(vec3(1.0, 0.78, 0.66), vec3(0.84, 1.0, 0.9), uSuccess);
+
+    vec3 coreCol = mix(dimCoreColor, rubyRedColor, smoothstep(0.04, 0.45, vLit));
+    coreCol = mix(coreCol, neonRedColor, smoothstep(0.45, 0.85, vLit));
+    coreCol = mix(coreCol, warmCoreColor, smoothstep(0.75, 1.0, vLit) * 0.52);
+
+    vec3 glowCol = neonRedColor * (innerGlow + outerHalo) + warmCoreColor * hotCenter;
+    vec3 finalColor = coreCol * core + glowCol * (1.0 - core * 0.3);
+
+    float alpha = clamp(core * 0.98 + innerGlow + outerHalo, 0.0, 1.0);
+    if (alpha < 0.012) discard;
+
+    gl_FragColor = vec4(finalColor, alpha);
   }
-  const geo = new THREE.BufferGeometry().setFromPoints(pts);
-  const mat = new THREE.LineBasicMaterial({
-    color,
-    transparent: true,
-    opacity,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  return new THREE.Line(geo, mat);
-}
+`;
 
 const FOCUS_TILT = {
-  firstName: { x: -0.16, y: 0.24 },
-  lastName: { x: -0.16, y: -0.14 },
-  email: { x: 0.1, y: 0.28 },
-  mobile: { x: 0.18, y: -0.2 },
+  firstName: { x: -0.1, y: 0.18 },
+  lastName: { x: -0.1, y: -0.12 },
+  email: { x: 0.08, y: 0.2 },
+  mobile: { x: 0.12, y: -0.15 },
   otp: { x: 0.0, y: 0.0 },
-  signIn: { x: -0.12, y: -0.22 },
+  signIn: { x: -0.08, y: -0.16 },
 };
 
 export function createAuthOrbitScene(container, options = {}) {
@@ -84,279 +84,161 @@ export function createAuthOrbitScene(container, options = {}) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
   renderer.setSize(width, height);
   renderer.setClearColor(0x000000, 0);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 120);
-  camera.position.set(0, 0, isMobile ? 9.6 : 9.4);
+  const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
+  camera.position.set(0, 0, isMobile ? 8.6 : 8.2);
 
-  // Subtle lighting for 3D spherical dot highlights
-  const ambientLight = new THREE.AmbientLight('#401016', 1.25);
-  scene.add(ambientLight);
+  const logoGroup = new THREE.Group();
+  scene.add(logoGroup);
 
-  const keyLight = new THREE.DirectionalLight('#ffd7da', 1.9);
-  keyLight.position.set(4, 5, 7);
-  scene.add(keyLight);
-
-  const rimLight = new THREE.PointLight('#ff2433', 18, 22);
-  rimLight.position.set(-4.5, -1.5, 4.5);
-  scene.add(rimLight);
-
-  // Root spatial assembly positioned per viewport
-  const heroGroup = new THREE.Group();
-  scene.add(heroGroup);
-
-  const layoutState = {
-    x: isMobile ? 0 : -2.18,
-    y: isMobile ? 2.48 : 0.42,
-    scale: isMobile ? 0.68 : 0.88,
-    z: isMobile ? 9.8 : 9.4,
-  };
-  heroGroup.position.set(layoutState.x, layoutState.y, 0);
-  heroGroup.scale.setScalar(layoutState.scale);
-
-  // Tilted ship pivot for smooth hover / drag / banking interaction
-  const shipRig = new THREE.Group();
-  heroGroup.add(shipRig);
-
-  // =========================================================
-  // 3D INTERACTIVE DOT-MATRIX NOID SPACESHIP (185 EXACT DOTS)
-  // =========================================================
-  const dotCount = SPACESHIP_DOTS.length;
-  const dotGeo = new THREE.SphereGeometry(SPACESHIP_DOT_RADIUS * 0.96, isMobile ? 10 : 14, isMobile ? 8 : 12);
-
-  // Front sculpted luminous hull dots (white base color so instanceColor renders pure NOID crimson!)
-  const dotMat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    emissive: '#f32330',
-    emissiveIntensity: 0.52,
-    roughness: 0.24,
-    metalness: 0.18,
-  });
-  const frontMesh = new THREE.InstancedMesh(dotGeo, dotMat, dotCount);
-  frontMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  shipRig.add(frontMesh);
-
-  // Rear holographic depth-echo layer (subtle 3D parallax thickness keeping ND cutout razor crisp)
-  const echoGeo = new THREE.SphereGeometry(SPACESHIP_DOT_RADIUS * 0.48, 8, 6);
-  const echoMat = new THREE.MeshBasicMaterial({
-    color: '#ff2433',
-    transparent: true,
-    opacity: 0.14,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const echoMesh = new THREE.InstancedMesh(echoGeo, echoMat, dotCount);
-  echoMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  shipRig.add(echoMesh);
-
-  // Soft additive glow sprite per dot via Points (single draw call = silky 60fps!)
-  const dotGlowTex = makeGlowTexture('rgba(255,95,105,0.95)', 'rgba(243,35,48,0.45)');
-  const successGlowTex = makeGlowTexture('rgba(160,255,205,0.95)', 'rgba(57,255,136,0.45)');
-  const glowPositions = new Float32Array(dotCount * 3);
-  const glowGeo = new THREE.BufferGeometry();
-  glowGeo.setAttribute('position', new THREE.BufferAttribute(glowPositions, 3));
-  const glowMat = new THREE.PointsMaterial({
-    map: dotGlowTex,
-    size: isMobile ? 0.5 : 0.48,
-    color: '#ff3d4a',
-    transparent: true,
-    opacity: 0.55,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    sizeAttenuation: true,
-  });
-  const glowPoints = new THREE.Points(glowGeo, glowMat);
-  shipRig.add(glowPoints);
-
-  // Ambient aura wash centered behind spaceship
-  const auraTex = makeGlowTexture('rgba(243,35,48,0.34)', 'rgba(184,15,20,0.12)');
-  const emeraldAuraTex = makeGlowTexture('rgba(57,255,136,0.28)', 'rgba(16,185,129,0.1)');
-  const auraMat = new THREE.SpriteMaterial({
-    map: auraTex,
-    transparent: true,
-    opacity: 0.85,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const auraSprite = new THREE.Sprite(auraMat);
-  auraSprite.scale.set(8.6, 5.1, 1);
-  auraSprite.position.set(-0.2, 0, -1.2);
-  shipRig.add(auraSprite);
-
-  // Volumetric thruster plume behind tail (left side of ship)
-  const thrusterTex = makeGlowTexture('rgba(255,220,224,0.9)', 'rgba(243,35,48,0.48)');
-  const thrusterMat = new THREE.SpriteMaterial({
-    map: thrusterTex,
-    transparent: true,
-    opacity: 0.52,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const thrusterSprite = new THREE.Sprite(thrusterMat);
-  thrusterSprite.scale.set(2.4, 0.92, 1);
-  thrusterSprite.position.set(-3.15, 0.02, -0.08);
-  shipRig.add(thrusterSprite);
-
-  // Precompute normalized hull metadata for sculptural Z arch & ripple
-  const dotMeta = SPACESHIP_DOTS.map(([x, y, r], i) => {
-    const nx = x / 2.8; // -1 (tail) to +1 (nose)
-    const ny = y / 1.0; // -1 to +1
-    // Sleek convex fuselage arch thickest around center-left
-    const arch = Math.max(0, 1 - Math.pow(ny * 0.9, 2)) * (0.28 + 0.16 * (1 - Math.abs(nx + 0.1)));
-    const phase = nx * 2.2 + ny * 0.8 + i * 0.015;
-    return { x, y, r, nx, ny, zBase: arch, phase };
+  // Precompute dot metadata & neighbor pairs for synaptic light-threads (exact waitlist approach)
+  const dotMeta = NOID_LOGO_DOTS.map(([nx, ny], idx) => {
+    const dist = Math.hypot(nx, ny);
+    const hash = Math.abs(Math.sin(idx * 12.9898 + nx * 78.233) * 43758.5453) % 1;
+    return { nx, ny, dist, phase: hash * Math.PI * 2 };
   });
 
-  // Initialize per-instance colors so we can animate energy sweeps cleanly
-  const cRuby = new THREE.Color('#a30812');
-  const cCrimson = new THREE.Color('#ff1a28');
-  const cBrightRed = new THREE.Color('#ff3b47');
-  const cHotWhite = new THREE.Color('#fff1f2');
-  const cEmerald = new THREE.Color('#39ff88');
-  const cEmeraldHot = new THREE.Color('#d1ffe4');
-  const tempColor = new THREE.Color();
-  const tempObj = new THREE.Object3D();
-
-  for (let i = 0; i < dotCount; i++) {
-    frontMesh.setColorAt(i, cCrimson);
+  const neighborPairs = [];
+  for (let i = 0; i < DOT_COUNT; i++) {
+    const [ax, ay] = NOID_LOGO_DOTS[i];
+    for (let j = i + 1; j < DOT_COUNT; j++) {
+      const [bx, by] = NOID_LOGO_DOTS[j];
+      const d = Math.hypot(ax - bx, ay - by);
+      if (d > 0.01 && d <= 0.056) {
+        neighborPairs.push([i, j]);
+      }
+    }
   }
-  if (frontMesh.instanceColor) frontMesh.instanceColor.needsUpdate = true;
 
-  // =========================================================
-  // SPATIAL SCANNER RINGS & 4 VALIDATION LOCK-ON BEACONS
-  // =========================================================
-  const ringRig = new THREE.Group();
-  heroGroup.add(ringRig);
+  // Instanced mini-dot shader quads (exact waitlist NOID spaceship look)
+  const litArray = new Float32Array(DOT_COUNT);
+  const dotTrail = new Float32Array(DOT_COUNT);
+  const dotQuadGeo = new THREE.PlaneGeometry(1, 1);
+  const aLitAttr = new THREE.InstancedBufferAttribute(litArray, 1);
+  aLitAttr.setUsage(THREE.DynamicDrawUsage);
+  dotQuadGeo.setAttribute('aLit', aLitAttr);
 
-  const outerRingGeo = new THREE.TorusGeometry(3.45, 0.007, 8, isMobile ? 96 : 160);
-  const outerRingMat = new THREE.MeshBasicMaterial({
-    color: '#ff2b3a',
+  const dotShaderMat = new THREE.ShaderMaterial({
+    vertexShader: MINI_DOT_VERTEX_SHADER,
+    fragmentShader: MINI_DOT_FRAGMENT_SHADER,
+    uniforms: {
+      uSuccess: { value: 0 },
+    },
     transparent: true,
-    opacity: 0.44,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  const logoMesh = new THREE.InstancedMesh(dotQuadGeo, dotShaderMat, DOT_COUNT);
+  logoMesh.frustumCulled = false;
+  logoGroup.add(logoMesh);
+
+  // Synaptic orbital light-threads connecting nearby illuminated mini-dots
+  const segCount = neighborPairs.length;
+  const filamentPositions = new Float32Array(segCount * 6);
+  const filamentColors = new Float32Array(segCount * 6);
+  const filamentGeo = new THREE.BufferGeometry();
+  const posAttr = new THREE.BufferAttribute(filamentPositions, 3);
+  posAttr.setUsage(THREE.DynamicDrawUsage);
+  const colAttr = new THREE.BufferAttribute(filamentColors, 3);
+  colAttr.setUsage(THREE.DynamicDrawUsage);
+  filamentGeo.setAttribute('position', posAttr);
+  filamentGeo.setAttribute('color', colAttr);
+
+  const filamentMat = new THREE.LineBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.72,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  const outerRing = new THREE.Mesh(outerRingGeo, outerRingMat);
-  outerRing.rotation.set(1.26, -0.22, 0.14);
-  ringRig.add(outerRing);
+  const filaments = new THREE.LineSegments(filamentGeo, filamentMat);
+  filaments.frustumCulled = false;
+  logoGroup.add(filaments);
 
-  const dashedRing = createDashedRing(3.82, 60, '#ff3b47', 0.24, 0.5);
-  dashedRing.rotation.set(1.22, -0.18, 0.1);
-  ringRig.add(dashedRing);
-
-  const innerArcA = createReticleArc(2.96, -0.7, 0.7, 32, '#ffffff', 0.18);
-  const innerArcB = createReticleArc(2.96, Math.PI - 0.7, Math.PI + 0.7, 32, '#ff4d58', 0.24);
-  const reticlePlane = new THREE.Group();
-  reticlePlane.rotation.set(0.24, -0.12, 0);
-  reticlePlane.add(innerArcA, innerArcB);
-  ringRig.add(reticlePlane);
-
-  const beaconGlowTex = makeGlowTexture('rgba(255,255,255,1)', 'rgba(243,35,48,0.85)');
-  const beaconSuccessTex = makeGlowTexture('rgba(255,255,255,1)', 'rgba(57,255,136,0.75)');
-  const beacons = [];
-  const beaconAngles = [0.35, 1.92, 3.48, 5.05];
-  beaconAngles.forEach((angle, i) => {
-    const coreGeo = new THREE.SphereGeometry(0.052, 12, 12);
-    const coreMat = new THREE.MeshBasicMaterial({ color: '#ff8a92' });
-    const core = new THREE.Mesh(coreGeo, coreMat);
-    const spriteMat = new THREE.SpriteMaterial({
-      map: beaconGlowTex,
-      transparent: true,
-      opacity: 0.25,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const sprite = new THREE.Sprite(spriteMat);
-    sprite.scale.set(0.36, 0.36, 1);
-    core.add(sprite);
-
-    const pivot = new THREE.Group();
-    pivot.rotation.set(1.26, -0.22, 0.14);
-    core.position.set(Math.cos(angle) * 3.45, Math.sin(angle) * 3.45, 0);
-    pivot.add(core);
-    ringRig.add(pivot);
-    beacons.push({ core, coreMat, sprite, spriteMat, angle, index: i, active: 0 });
+  // Subtle ambient red mini-dot orbit dust (reuses exact same luminous mini-dot shader)
+  const dustCount = isMobile ? 65 : ORBIT_DUST_COUNT;
+  const dustGeo = new THREE.PlaneGeometry(1, 1);
+  const dustLit = new Float32Array(dustCount).fill(0.5);
+  dustGeo.setAttribute('aLit', new THREE.InstancedBufferAttribute(dustLit, 1));
+  const dustMat = new THREE.ShaderMaterial({
+    vertexShader: MINI_DOT_VERTEX_SHADER,
+    fragmentShader: MINI_DOT_FRAGMENT_SHADER,
+    uniforms: {
+      uSuccess: { value: 0 },
+    },
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
   });
+  const dustMesh = new THREE.InstancedMesh(dustGeo, dustMat, dustCount);
+  const dustMeta = Array.from({ length: dustCount }, () => ({
+    angle: Math.random() * Math.PI * 2,
+    radiusX: 2.2 + Math.random() * 5.2,
+    radiusY: 1.5 + Math.random() * 3.8,
+    z: -1.8 - Math.random() * 4.5,
+    speed: 0.04 + Math.random() * 0.09,
+    size: 0.08 + Math.random() * 0.09,
+  }));
+  scene.add(dustMesh);
 
-  // =========================================================
-  // STARFIELD & WARP THRUST STREAM
-  // =========================================================
-  const starCount = isMobile ? 580 : 1150;
+  // Fine distant starfield
+  const starCount = isMobile ? 420 : 880;
   const starPos = new Float32Array(starCount * 3);
   const starCol = new Float32Array(starCount * 3);
   const cWhite = new THREE.Color('#f7f7f8');
-  const cRedStar = new THREE.Color('#ff4552');
-  const cIce = new THREE.Color('#b8c6ff');
-
+  const cRedStar = new THREE.Color('#ff3d47');
   for (let i = 0; i < starCount; i++) {
-    const radius = 13 + Math.random() * 28;
+    const radius = 14 + Math.random() * 24;
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.acos(2 * Math.random() - 1);
     starPos[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
     starPos[i * 3 + 1] = radius * Math.cos(phi);
-    starPos[i * 3 + 2] = -Math.abs(radius * Math.sin(phi) * Math.sin(theta)) - 2;
+    starPos[i * 3 + 2] = -Math.abs(radius * Math.sin(phi) * Math.sin(theta)) - 3;
 
-    const r = Math.random();
-    const col = r < 0.15 ? cRedStar : r < 0.24 ? cIce : cWhite;
-    const b = 0.35 + Math.random() * 0.65;
+    const col = Math.random() < 0.14 ? cRedStar : cWhite;
+    const b = 0.28 + Math.random() * 0.55;
     starCol[i * 3] = col.r * b;
     starCol[i * 3 + 1] = col.g * b;
     starCol[i * 3 + 2] = col.b * b;
   }
-
   const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
   starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
   const starMat = new THREE.PointsMaterial({
-    size: isMobile ? 0.088 : 0.082,
+    size: isMobile ? 0.08 : 0.072,
     vertexColors: true,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.72,
     sizeAttenuation: true,
     depthWrite: false,
   });
   const stars = new THREE.Points(starGeo, starMat);
   scene.add(stars);
 
-  // Directional speed dust flowing right-to-left past the spaceship
-  const streamCount = isMobile ? 85 : 165;
-  const streamPos = new Float32Array(streamCount * 3);
-  const streamSpeed = new Float32Array(streamCount);
-  for (let i = 0; i < streamCount; i++) {
-    streamPos[i * 3] = (Math.random() - 0.5) * 14;
-    streamPos[i * 3 + 1] = (Math.random() - 0.5) * 6.5;
-    streamPos[i * 3 + 2] = (Math.random() - 0.5) * 4.5 - 0.8;
-    streamSpeed[i] = 0.8 + Math.random() * 1.9;
-  }
-  const streamGeo = new THREE.BufferGeometry();
-  streamGeo.setAttribute('position', new THREE.BufferAttribute(streamPos, 3));
-  const streamMat = new THREE.PointsMaterial({
-    size: isMobile ? 0.055 : 0.046,
-    color: '#ff4250',
-    transparent: true,
-    opacity: 0.48,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const stream = new THREE.Points(streamGeo, streamMat);
-  heroGroup.add(stream);
+  // Layout state (responsive left-stage desktop / centered header mobile)
+  const layout = {
+    x: isMobile ? 0 : -2.15,
+    y: isMobile ? 2.55 : 0.05,
+    scale: isMobile ? 3.55 : 5.4,
+    z: isMobile ? 8.6 : 8.2,
+  };
 
-  // =========================================================
-  // INTERACTIVE POINTER, TOUCH DRAG & GYRO CONTROLS
-  // =========================================================
-  const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
+  // Pointer, touch drag, click ripple & gyro state
+  const pointer = { x: 0, y: 0, tx: 0, ty: 0, active: false };
   const drag = { active: false, startX: 0, startY: 0, rotX: 0, rotY: 0, targetX: 0, targetY: 0 };
   const gyro = { tx: 0, ty: 0, x: 0, y: 0 };
+  const smoothLocalCursor = new THREE.Vector2(0, 0);
+  const clickWave = { x: 0, y: 0, startTime: -10 };
 
   const raycaster = new THREE.Raycaster();
-  const pointerNDC = new THREE.Vector2(99, 99);
-  const shipPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-  const hitWorld = new THREE.Vector3();
-  const hitLocal = new THREE.Vector3();
-  const normalVec = new THREE.Vector3(0, 0, 1);
+  const logoPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  const hitPoint = new THREE.Vector3();
+  const pointerNdc = new THREE.Vector2(0, 0);
+  const tempNormal = new THREE.Vector3();
+  const dummy = new THREE.Object3D();
 
   const isInteractiveTarget = (target) => {
     if (!target || !target.closest) return false;
@@ -368,14 +250,18 @@ export function createAuthOrbitScene(container, options = {}) {
     const h = window.innerHeight || 1;
     pointer.tx = (e.clientX / w) * 2 - 1;
     pointer.ty = -((e.clientY / h) * 2 - 1);
-    pointerNDC.set(pointer.tx, pointer.ty);
+    pointer.active = true;
 
     if (drag.active) {
       const dx = (e.clientX - drag.startX) / Math.max(w, 320);
       const dy = (e.clientY - drag.startY) / Math.max(h, 480);
-      drag.targetY = Math.max(-1.05, Math.min(1.05, dx * 2.4));
-      drag.targetX = Math.max(-0.75, Math.min(0.75, dy * 1.9));
+      drag.targetY = Math.max(-0.85, Math.min(0.85, dx * 2.1));
+      drag.targetX = Math.max(-0.6, Math.min(0.6, dy * 1.6));
     }
+  };
+
+  const onPointerLeave = () => {
+    pointer.active = false;
   };
 
   const onPointerDown = (e) => {
@@ -383,6 +269,9 @@ export function createAuthOrbitScene(container, options = {}) {
     drag.active = true;
     drag.startX = e.clientX;
     drag.startY = e.clientY;
+    clickWave.x = THREE.MathUtils.clamp(smoothLocalCursor.x, -0.52, 0.52);
+    clickWave.y = THREE.MathUtils.clamp(smoothLocalCursor.y, -0.22, 0.22);
+    clickWave.startTime = clock.elapsedTime;
   };
 
   const onPointerUp = () => {
@@ -406,14 +295,26 @@ export function createAuthOrbitScene(container, options = {}) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobileNow ? 1.5 : 1.75));
     renderer.setSize(w, h);
 
-    layoutState.x = mobileNow ? 0 : Math.max(-2.65, Math.min(-2.05, -w * 0.00165));
-    layoutState.y = mobileNow ? 2.52 : 0.42;
-    layoutState.scale = mobileNow ? 0.64 : Math.min(0.92, Math.max(0.72, w / 1540));
-    layoutState.z = mobileNow ? 9.8 : 9.4;
+    // Visible frustum width at z=0
+    const vHeight = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) * (mobileNow ? 8.6 : 8.2);
+    const vWidth = vHeight * camera.aspect;
+
+    if (mobileNow) {
+      layout.x = 0;
+      layout.y = 2.74;
+      layout.scale = Math.min(vWidth * 0.8, 3.72);
+      layout.z = 8.6;
+    } else {
+      layout.x = -Math.min(vWidth * 0.22, 2.38);
+      layout.y = 0.08;
+      layout.scale = Math.min(vWidth * 0.44, 5.85);
+      layout.z = 8.2;
+    }
   };
 
   onResize();
   window.addEventListener('pointermove', onPointerMove, { passive: true });
+  window.addEventListener('pointerleave', onPointerLeave, { passive: true });
   window.addEventListener('pointerdown', onPointerDown, { passive: true });
   window.addEventListener('pointerup', onPointerUp, { passive: true });
   window.addEventListener('pointercancel', onPointerUp, { passive: true });
@@ -424,22 +325,24 @@ export function createAuthOrbitScene(container, options = {}) {
   const sim = {
     progress: 0,
     targetProgress: 0,
-    energy: 0.18,
-    targetEnergy: 0.18,
+    energy: 0.15,
+    targetEnergy: 0.15,
     pulse: 0,
     targetPulse: 0,
     tiltX: 0,
     tiltY: 0,
     targetTiltX: 0,
     targetTiltY: 0,
+    phase: 'form',
+    successBlend: 0,
     speed: 1,
     targetSpeed: 1,
-    phase: 'form',
-    validFields: [false, false, false, false],
   };
 
-  const cDimBeacon = new THREE.Color('#662026');
-  const cHotBeacon = new THREE.Color('#ff5d68');
+  const computedX = new Float32Array(DOT_COUNT);
+  const computedY = new Float32Array(DOT_COUNT);
+  const computedZ = new Float32Array(DOT_COUNT);
+
   const clock = new THREE.Clock();
   let rafId = 0;
   let disposed = false;
@@ -448,178 +351,181 @@ export function createAuthOrbitScene(container, options = {}) {
     if (disposed) return;
     rafId = requestAnimationFrame(animate);
 
-    const dt = Math.min(clock.getDelta(), 0.05);
-    const t = clock.elapsedTime;
-    const motionScale = reducedMotion ? 0.14 : 1;
+    const delta = Math.min(clock.getDelta(), 0.05);
+    const elapsed = clock.elapsedTime;
+    const motionScale = reducedMotion ? 0.15 : 1;
 
-    // Smoothly damp inputs & state
-    pointer.x += (pointer.tx - pointer.x) * 0.06;
-    pointer.y += (pointer.ty - pointer.y) * 0.06;
-    gyro.x += (gyro.tx - gyro.x) * 0.05;
-    gyro.y += (gyro.ty - gyro.y) * 0.05;
+    pointer.x += (pointer.tx - pointer.x) * 0.08;
+    pointer.y += (pointer.ty - pointer.y) * 0.08;
+    gyro.x += (gyro.tx - gyro.x) * 0.06;
+    gyro.y += (gyro.ty - gyro.y) * 0.06;
     drag.rotX += (drag.targetX - drag.rotX) * 0.08;
     drag.rotY += (drag.targetY - drag.rotY) * 0.08;
 
     sim.progress += (sim.targetProgress - sim.progress) * 0.06;
     sim.energy += (sim.targetEnergy - sim.energy) * 0.06;
     sim.pulse += (sim.targetPulse - sim.pulse) * 0.06;
-    sim.tiltX += (sim.targetTiltX - sim.tiltX) * 0.055;
-    sim.tiltY += (sim.targetTiltY - sim.tiltY) * 0.055;
-    sim.speed += (sim.targetSpeed - sim.speed) * 0.055;
+    sim.tiltX += (sim.targetTiltX - sim.tiltX) * 0.06;
+    sim.tiltY += (sim.targetTiltY - sim.tiltY) * 0.06;
+    sim.speed += (sim.targetSpeed - sim.speed) * 0.06;
 
     const isVerified = sim.phase === 'success';
-    const steerX = pointer.x + gyro.x * 0.7;
-    const steerY = pointer.y + gyro.y * 0.7;
+    sim.successBlend += ((isVerified ? 1 : 0) - sim.successBlend) * 0.05;
+    dotShaderMat.uniforms.uSuccess.value = sim.successBlend;
+    dustMat.uniforms.uSuccess.value = sim.successBlend;
 
-    // Layout framing + gentle zero-G hover bob
-    const bobY = Math.sin(t * 1.15) * 0.11 * motionScale;
-    heroGroup.position.x += (layoutState.x + steerX * -0.18 - heroGroup.position.x) * 0.06;
-    heroGroup.position.y += (layoutState.y + bobY + steerY * -0.1 - heroGroup.position.y) * 0.06;
-    const curScale = heroGroup.scale.x + (layoutState.scale - heroGroup.scale.x) * 0.06;
-    heroGroup.scale.setScalar(curScale);
-    camera.position.z += (layoutState.z - sim.pulse * 0.42 - camera.position.z) * 0.05;
+    const steerX = pointer.x + gyro.x * 0.65;
+    const steerY = pointer.y + gyro.y * 0.65;
+    const logoScale = layout.scale;
+    const quadSize = 0.072 * logoScale;
 
-    // Dynamic 3D ship banking & spatial orientation
-    const baseYaw = -0.1;
-    const basePitch = 0.05;
-    const targetRotY = baseYaw + steerX * 0.34 + drag.rotY + sim.tiltY + Math.sin(t * 0.55) * 0.06 * motionScale;
-    const targetRotX = basePitch - steerY * 0.24 + drag.rotX + sim.tiltX + Math.cos(t * 0.45) * 0.04 * motionScale;
-    const targetRotZ = -steerY * 0.08 + steerX * -0.09 + Math.sin(t * 0.72) * 0.03 * motionScale;
+    // Gentle zero-G spatial hover & 3D tilt (exact waitlist feel)
+    const floatY = Math.sin(elapsed * 0.95) * 0.065 * motionScale;
+    logoGroup.position.x = THREE.MathUtils.lerp(logoGroup.position.x, layout.x + steerX * 0.16, 0.08);
+    logoGroup.position.y = THREE.MathUtils.lerp(logoGroup.position.y, layout.y + floatY + steerY * 0.1, 0.08);
+    logoGroup.position.z = THREE.MathUtils.lerp(logoGroup.position.z, sim.pulse * 0.42, 0.08);
 
-    shipRig.rotation.y += (targetRotY - shipRig.rotation.y) * 0.08;
-    shipRig.rotation.x += (targetRotX - shipRig.rotation.x) * 0.08;
-    shipRig.rotation.z += (targetRotZ - shipRig.rotation.z) * 0.08;
-
-    // Project mouse cursor onto the spaceship's local plane for interactive dot ripple!
-    shipRig.updateMatrixWorld();
-    normalVec.set(0, 0, 1).applyQuaternion(shipRig.getWorldQuaternion(tempObj.quaternion)).normalize();
-    shipPlane.setFromNormalAndCoplanarPoint(normalVec, shipRig.position.clone().applyMatrix4(heroGroup.matrixWorld));
-    raycaster.setFromCamera(pointerNDC, camera);
-    const hasHit = raycaster.ray.intersectPlane(shipPlane, hitWorld);
-    if (hasHit) {
-      hitLocal.copy(hitWorld);
-      shipRig.worldToLocal(hitLocal);
-    } else {
-      hitLocal.set(999, 999, 0);
-    }
-
-    // Update all 185 3D spaceship dots (sculpture + wave + cursor ripple + form ignition)
-    const sweepPos = ((t * 0.55 * sim.speed) % 2.8) - 1.4; // tail (-1) to nose (+1)
-    const gPosArr = glowGeo.attributes.position.array;
-    const glowLimit = -1.05 + sim.progress * 2.2;
-
-    for (let i = 0; i < dotCount; i++) {
-      const m = dotMeta[i];
-      const wave = Math.sin(t * 2.1 * motionScale + m.phase) * 0.055 * motionScale;
-
-      // Cursor spatial ripple
-      const dx = m.x - hitLocal.x;
-      const dy = m.y - hitLocal.y;
-      const distSq = dx * dx + dy * dy;
-      const ripple = !reducedMotion && distSq < 1.85 ? Math.exp(-distSq * 1.45) : 0;
-
-      // Traveling ignition pulse along hull
-      const sweepGlow = Math.exp(-Math.pow((m.nx - sweepPos) * 2.8, 2));
-      const litByForm = isVerified || m.nx <= glowLimit ? 1 : 0;
-
-      const zFront = m.zBase + wave + ripple * 0.42 + sim.pulse * 0.08 * (1 - Math.abs(m.nx));
-      const scaleDot = m.r * (0.94 + ripple * 0.34 + sweepGlow * 0.14 + sim.pulse * 0.08);
-
-      tempObj.position.set(m.x, m.y, zFront);
-      tempObj.rotation.set(0, 0, 0);
-      tempObj.scale.setScalar(scaleDot);
-      tempObj.updateMatrix();
-      frontMesh.setMatrixAt(i, tempObj.matrix);
-
-      // Rear holographic echo dot for spatial 3D volume
-      tempObj.position.set(m.x * 0.99, m.y * 0.99, m.zBase - 0.34 - wave * 0.5 - ripple * 0.16);
-      tempObj.scale.setScalar(m.r * 0.92);
-      tempObj.updateMatrix();
-      echoMesh.setMatrixAt(i, tempObj.matrix);
-
-      // Sync additive glow point coordinates
-      gPosArr[i * 3] = m.x;
-      gPosArr[i * 3 + 1] = m.y;
-      gPosArr[i * 3 + 2] = zFront + 0.03;
-
-      // Per-dot dynamic color
-      if (isVerified) {
-        tempColor.copy(cEmerald).lerp(cEmeraldHot, Math.min(1, sweepGlow * 0.5 + ripple * 0.7));
-      } else {
-        const intensity = litByForm ? 0.85 : 0.48;
-        tempColor.copy(cRuby).lerp(cCrimson, intensity);
-        tempColor.lerp(cBrightRed, Math.min(1, sweepGlow * 0.65 + sim.pulse * 0.4));
-        tempColor.lerp(cHotWhite, Math.min(0.82, ripple * 0.85 + sweepGlow * sim.pulse * 0.45));
-      }
-      frontMesh.setColorAt(i, tempColor);
-    }
-
-    frontMesh.instanceMatrix.needsUpdate = true;
-    echoMesh.instanceMatrix.needsUpdate = true;
-    if (frontMesh.instanceColor) frontMesh.instanceColor.needsUpdate = true;
-    glowGeo.attributes.position.needsUpdate = true;
-
-    // Color transitions for aura, glow points, rings & thruster
-    const targetAccent = isVerified ? cEmerald : cCrimson;
-    dotMat.emissive.lerp(targetAccent, 0.06);
-    dotMat.emissiveIntensity = 0.44 + sim.progress * 0.28 + sim.pulse * 0.36;
-    echoMat.color.lerp(targetAccent, 0.06);
-    glowMat.color.lerp(targetAccent, 0.06);
-    glowMat.map = isVerified ? successGlowTex : dotGlowTex;
-    glowMat.opacity = 0.44 + sim.progress * 0.24 + sim.pulse * 0.2;
-    auraMat.map = isVerified ? emeraldAuraTex : auraTex;
-    auraMat.opacity = 0.68 + sim.energy * 0.28 + sim.pulse * 0.18;
-    rimLight.color.lerp(targetAccent, 0.06);
-
-    // Thruster flicker & warp elongation
-    const flicker = 0.9 + Math.sin(t * 28) * 0.1 + Math.cos(t * 17) * 0.06;
-    thrusterSprite.scale.set(
-      (2.1 + sim.progress * 1.15 + sim.pulse * 1.85) * flicker,
-      (0.82 + sim.pulse * 0.36) * flicker,
-      1
+    logoGroup.rotation.y = THREE.MathUtils.lerp(
+      logoGroup.rotation.y,
+      steerX * 0.28 + drag.rotY + sim.tiltY,
+      0.08
     );
-    thrusterMat.opacity = Math.min(0.95, 0.44 + sim.progress * 0.2 + sim.pulse * 0.35);
+    logoGroup.rotation.x = THREE.MathUtils.lerp(
+      logoGroup.rotation.x,
+      -steerY * 0.2 + drag.rotX + sim.tiltX,
+      0.08
+    );
+    logoGroup.rotation.z = THREE.MathUtils.lerp(
+      logoGroup.rotation.z,
+      Math.sin(elapsed * 0.5) * 0.014 * motionScale - steerX * 0.032,
+      0.06
+    );
+    camera.position.z = THREE.MathUtils.lerp(camera.position.z, layout.z, 0.06);
 
-    // Scanner ring motion
-    ringRig.rotation.x += (steerY * 0.08 + sim.tiltX * 0.4 - ringRig.rotation.x) * 0.04;
-    ringRig.rotation.y += (steerX * 0.1 + sim.tiltY * 0.4 - ringRig.rotation.y) * 0.04;
-    outerRing.rotation.z += dt * 0.12 * sim.speed * motionScale;
-    dashedRing.rotation.z -= dt * 0.08 * sim.speed * motionScale;
-    reticlePlane.rotation.z += dt * 0.2 * sim.speed * motionScale;
-    outerRingMat.color.lerp(targetAccent, 0.06);
-    outerRingMat.opacity = 0.34 + sim.progress * 0.25 + sim.pulse * 0.2;
-
-    // 4 Validation Lock-On Beacons
-    for (let i = 0; i < beacons.length; i++) {
-      const b = beacons[i];
-      const targetActive = sim.validFields[i] || isVerified ? 1 : 0;
-      b.active += (targetActive - b.active) * 0.08;
-      const orbitA = b.angle + t * 0.16 * sim.speed * motionScale;
-      b.core.position.set(Math.cos(orbitA) * 3.45, Math.sin(orbitA) * 3.45, 0);
-      const pw = 1 + Math.sin(t * 3.6 + i * 1.3) * 0.2 * b.active;
-      b.core.scale.setScalar((0.78 + b.active * 0.55) * pw);
-      b.coreMat.color.copy(cDimBeacon).lerp(isVerified ? cEmerald : cHotBeacon, b.active);
-      b.spriteMat.map = isVerified ? beaconSuccessTex : beaconGlowTex;
-      b.spriteMat.opacity = 0.22 + b.active * 0.72;
-      const sc = (0.34 + b.active * 0.5) * pw;
-      b.sprite.scale.set(sc, sc, 1);
+    // Raycast cursor onto spaceship plane for 1:1 mouse-steered epicenter
+    pointerNdc.set(pointer.x, pointer.y);
+    raycaster.setFromCamera(pointerNdc, camera);
+    tempNormal.set(0, 0, 1).applyQuaternion(logoGroup.quaternion);
+    logoPlane.setFromNormalAndCoplanarPoint(tempNormal, logoGroup.position);
+    if (pointer.active && raycaster.ray.intersectPlane(logoPlane, hitPoint)) {
+      logoGroup.worldToLocal(hitPoint);
+      const clampedX = THREE.MathUtils.clamp(hitPoint.x / logoScale, -0.58, 0.58);
+      const clampedY = THREE.MathUtils.clamp(hitPoint.y / logoScale, -0.26, 0.26);
+      smoothLocalCursor.lerp(new THREE.Vector2(clampedX, clampedY), 0.28);
+    } else if (!pointer.active) {
+      smoothLocalCursor.lerp(new THREE.Vector2(0, 0), 0.05);
     }
 
-    // Starfield parallax & directional warp dust
-    stars.rotation.y = steerX * 0.035 + t * 0.008 * motionScale;
-    stars.rotation.x = steerY * 0.025;
+    const cursorLocalX = smoothLocalCursor.x;
+    const cursorLocalY = smoothLocalCursor.y;
+    const clickAge = elapsed - clickWave.startTime;
+    const trailDecay = Math.exp(-delta * 2.1);
 
-    const sArr = streamGeo.attributes.position.array;
-    const flowMult = (0.85 + sim.progress * 1.15 + sim.pulse * 3.2) * motionScale;
-    for (let i = 0; i < streamCount; i++) {
-      sArr[i * 3] -= streamSpeed[i] * dt * flowMult;
-      if (sArr[i * 3] < -7.2) {
-        sArr[i * 3] = 7.2;
-        sArr[i * 3 + 1] = (Math.random() - 0.5) * 6.5;
+    // Update all 185 mini-dots (waitlist dual concentric rings + hotspot + click wave + form ignition)
+    for (let i = 0; i < DOT_COUNT; i++) {
+      const d = dotMeta[i];
+      const enterDelay = d.dist * 0.45;
+      const enterT = reducedMotion ? 1 : THREE.MathUtils.clamp((elapsed - enterDelay) / 0.55, 0, 1);
+      const easeOut = 1 - Math.pow(1 - enterT, 3);
+
+      const dx = d.nx - cursorLocalX;
+      const dy = d.ny - cursorLocalY;
+      const cursorDist = Math.hypot(dx, dy);
+
+      const ringRadius = (elapsed * 0.36 * sim.speed) % 0.68;
+      const ringBand = Math.exp(-Math.pow((cursorDist - ringRadius) / 0.088, 2));
+      const ringRadius2 = (elapsed * 0.36 * sim.speed + 0.34) % 0.68;
+      const ringBand2 = Math.exp(-Math.pow((cursorDist - ringRadius2) / 0.088, 2)) * 0.72;
+
+      const hotspot = pointer.active
+        ? Math.exp(-Math.pow(cursorDist / 0.14, 2)) * 1.0
+        : Math.exp(-Math.pow(cursorDist / 0.11, 2)) * 0.52;
+
+      let clickRing = 0;
+      if (clickAge >= 0 && clickAge < 1.3) {
+        const cDist = Math.hypot(d.nx - clickWave.x, d.ny - clickWave.y);
+        const cRadius = clickAge * 0.72;
+        clickRing = Math.exp(-Math.pow((cDist - cRadius) / 0.08, 2)) * (1 - clickAge / 1.3) * 1.25;
       }
+
+      // Form validation ignition boost from tail (-0.5) to nose (+0.5)
+      const formLit = d.nx <= -0.5 + sim.progress * 1.05 ? 0.32 + sim.progress * 0.25 : 0.18;
+      const instantLit = THREE.MathUtils.clamp(
+        Math.max(ringBand, ringBand2, hotspot, formLit) + clickRing + sim.pulse * 0.48,
+        0,
+        1
+      );
+      dotTrail[i] = Math.max(dotTrail[i] * trailDecay, instantLit);
+      litArray[i] = dotTrail[i];
+
+      const x = d.nx * logoScale;
+      const y = d.ny * logoScale;
+      const zPop = (litArray[i] * 0.085 + sim.pulse * 0.09) * motionScale;
+      const z = (1 - easeOut) * -2.2 + zPop;
+
+      computedX[i] = x;
+      computedY[i] = y;
+      computedZ[i] = z;
+
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, 0, 0);
+      const scaleDot = quadSize * (0.94 + litArray[i] * 0.22);
+      dummy.scale.set(scaleDot, scaleDot, 1);
+      dummy.updateMatrix();
+      logoMesh.setMatrixAt(i, dummy.matrix);
     }
-    streamGeo.attributes.position.needsUpdate = true;
-    streamMat.color.lerp(targetAccent, 0.06);
+
+    logoMesh.instanceMatrix.needsUpdate = true;
+    aLitAttr.needsUpdate = true;
+
+    // Update synaptic orbital light-threads connecting nearby illuminated mini-dots
+    const sb = sim.successBlend;
+    for (let s = 0; s < segCount; s++) {
+      const [a, b] = neighborPairs[s];
+      const litAvg = (litArray[a] + litArray[b]) * 0.5;
+      const strength = Math.max(0, (litAvg - 0.34) / 0.66);
+      const pIdx = s * 6;
+
+      filamentPositions[pIdx] = computedX[a];
+      filamentPositions[pIdx + 1] = computedY[a];
+      filamentPositions[pIdx + 2] = computedZ[a] - 0.015;
+      filamentPositions[pIdx + 3] = computedX[b];
+      filamentPositions[pIdx + 4] = computedY[b];
+      filamentPositions[pIdx + 5] = computedZ[b] - 0.015;
+
+      const rCol = THREE.MathUtils.lerp(1.0, 0.22, sb) * strength * 0.85;
+      const gCol = THREE.MathUtils.lerp(0.16, 1.0, sb) * strength * 0.85;
+      const bCol = THREE.MathUtils.lerp(0.18, 0.56, sb) * strength * 0.85;
+
+      filamentColors[pIdx] = rCol;
+      filamentColors[pIdx + 1] = gCol;
+      filamentColors[pIdx + 2] = bCol;
+      filamentColors[pIdx + 3] = rCol;
+      filamentColors[pIdx + 4] = gCol;
+      filamentColors[pIdx + 5] = bCol;
+    }
+    posAttr.needsUpdate = true;
+    colAttr.needsUpdate = true;
+
+    // Orbiting ambient mini-dot dust
+    for (let i = 0; i < dustCount; i++) {
+      const dm = dustMeta[i];
+      const a = dm.angle + elapsed * dm.speed * motionScale;
+      dummy.position.set(
+        Math.cos(a) * dm.radiusX + steerX * 0.3,
+        Math.sin(a) * dm.radiusY + steerY * 0.2,
+        dm.z
+      );
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(dm.size);
+      dummy.updateMatrix();
+      dustMesh.setMatrixAt(i, dummy.matrix);
+    }
+    dustMesh.instanceMatrix.needsUpdate = true;
+
+    // Subtle starfield drift
+    stars.rotation.y = steerX * 0.025 + elapsed * 0.006 * motionScale;
+    stars.rotation.x = steerY * 0.018;
 
     renderer.render(scene, camera);
   };
@@ -631,27 +537,24 @@ export function createAuthOrbitScene(container, options = {}) {
       if (typeof next.progress === 'number') {
         sim.targetProgress = Math.max(0, Math.min(1, next.progress));
       }
-      if (Array.isArray(next.validFields)) {
-        sim.validFields = next.validFields.slice(0, 4);
-      }
       if (next.phase) {
         sim.phase = next.phase;
         if (next.phase === 'submitting') {
-          sim.targetSpeed = 3.2;
+          sim.targetSpeed = 2.4;
           sim.targetPulse = 0.85;
           sim.targetEnergy = 0.95;
         } else if (next.phase === 'verify') {
-          sim.targetSpeed = 1.6;
-          sim.targetPulse = 0.42;
-          sim.targetEnergy = 0.65;
+          sim.targetSpeed = 1.4;
+          sim.targetPulse = 0.35;
+          sim.targetEnergy = 0.6;
         } else if (next.phase === 'success') {
-          sim.targetSpeed = 1.2;
-          sim.targetPulse = 0.9;
-          sim.targetEnergy = 0.88;
+          sim.targetSpeed = 1.1;
+          sim.targetPulse = 0.55;
+          sim.targetEnergy = 0.85;
         } else {
-          sim.targetSpeed = next.focusedField ? 1.45 : 1.0;
+          sim.targetSpeed = next.focusedField ? 1.3 : 1.0;
           sim.targetPulse = 0.0;
-          sim.targetEnergy = next.focusedField ? 0.5 : 0.18;
+          sim.targetEnergy = next.focusedField ? 0.45 : 0.15;
         }
       }
       if (next.focusedField && FOCUS_TILT[next.focusedField]) {
@@ -666,44 +569,21 @@ export function createAuthOrbitScene(container, options = {}) {
       disposed = true;
       cancelAnimationFrame(rafId);
       window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerleave', onPointerLeave);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
       window.removeEventListener('deviceorientation', onDeviceOrientation);
       window.removeEventListener('resize', onResize);
 
-      dotGeo.dispose();
-      dotMat.dispose();
-      echoGeo.dispose();
-      echoMat.dispose();
-      glowGeo.dispose();
-      glowMat.dispose();
-      dotGlowTex.dispose();
-      successGlowTex.dispose();
-      auraTex.dispose();
-      emeraldAuraTex.dispose();
-      auraMat.dispose();
-      thrusterTex.dispose();
-      thrusterMat.dispose();
-      outerRingGeo.dispose();
-      outerRingMat.dispose();
-      dashedRing.geometry.dispose();
-      dashedRing.material.dispose();
-      innerArcA.geometry.dispose();
-      innerArcA.material.dispose();
-      innerArcB.geometry.dispose();
-      innerArcB.material.dispose();
-      beaconGlowTex.dispose();
-      beaconSuccessTex.dispose();
-      beacons.forEach((b) => {
-        b.core.geometry.dispose();
-        b.coreMat.dispose();
-        b.spriteMat.dispose();
-      });
+      dotQuadGeo.dispose();
+      dotShaderMat.dispose();
+      filamentGeo.dispose();
+      filamentMat.dispose();
+      dustGeo.dispose();
+      dustMat.dispose();
       starGeo.dispose();
       starMat.dispose();
-      streamGeo.dispose();
-      streamMat.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);

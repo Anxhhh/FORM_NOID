@@ -232,47 +232,13 @@ export default function App() {
       <OrbitBackground sceneState={sceneState} />
 
       <main className="auth-layout">
-        {/* Desktop Spatial Orbit Showcase */}
-        <section className="orbit-showcase" aria-label="NOID Orbit identity showcase">
+        {/* Desktop Spatial Stage (clean minimal backdrop for 3D NOID spaceship) */}
+        <section className="orbit-showcase" aria-hidden="true">
           <div className="showcase-top">
             <span className="status-pill">
               <span className={`status-dot ${phase === 'success' ? 'is-emerald' : ''}`} />
               <span>{phase === 'success' ? 'NODE VERIFIED' : 'ECLIPSE NODE · ONLINE'}</span>
             </span>
-          </div>
-
-          <div className="showcase-bottom">
-            <div className="showcase-orbit-meta">
-              <span className="meta-mono">GATEWAY // 01</span>
-              <span className="meta-title">IDENTITY BEYOND REALITY</span>
-            </div>
-
-            <p className="showcase-lead">
-              One persistent node for your profile, signal, portfolio, and storefront inside NOID
-              Orbit.
-            </p>
-
-            <div className="orbital-sync-bar" aria-label="Form completion progress">
-              <div className="sync-header">
-                <span className="meta-mono">ORBITAL SYNC</span>
-                <span className="meta-mono sync-count">
-                  {phase === 'success'
-                    ? '04 / 04 LOCKED'
-                    : `0${completedCount} / 04`}
-                </span>
-              </div>
-              <div className="sync-segments">
-                {['NAME', 'SURNAME', 'EMAIL', 'MOBILE'].map((label, idx) => {
-                  const locked = validFields[idx] || phase === 'success';
-                  return (
-                    <div key={label} className={`sync-seg ${locked ? 'is-active' : ''} ${phase === 'success' ? 'is-emerald' : ''}`}>
-                      <span className="sync-seg-track" />
-                      <span className="sync-seg-label">{label}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
           </div>
         </section>
 
